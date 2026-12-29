@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>The Xenograph library is being set up</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root {
+    --ground: #F4F3EF; --ink: #16181A; --sec: #3E454B; --card: #FFFFFF; --line: #D9D7D0; --r: 10px;
+    --teal: #0E6B60; --teal-h: #0A4F47;
+    --f-head: "Space Grotesk", system-ui, sans-serif;
+    --f-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.03125rem/1.6 var(--f-body); }
+  a { color: var(--teal); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  a:hover { color: var(--teal-h); text-decoration-thickness: 2px; }
+  a:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 4px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  .site-header { border-bottom: 1px solid var(--line); }
+  .header-inner { display: flex; align-items: center; padding: 12px 24px; }
+  .brand { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; color: var(--ink); text-decoration: none; }
+  .brand img { width: 38px; height: 38px; }
+  .wordmark { font: 600 1.1875rem/1 var(--f-head); letter-spacing: .01em; }
+  main { padding: 56px 24px 72px; }
+  .card { max-width: 680px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 32px; }
+  h1 { font: 600 1.875rem/1.2 var(--f-head); margin: 0 0 16px; }
+  p { margin: 0 0 12px; color: var(--sec); }
+  .go { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0 18px; border-radius: var(--r);
+        background: var(--teal); color: #fff; font-weight: 600; text-decoration: none; }
+  .go:hover { background: var(--teal-h); color: #fff; }
+  footer { border-top: 1px solid var(--line); padding: 20px 24px; font-size: .875rem; color: var(--sec); }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="https://xenograph.org/"><img src="logo.svg" alt="" width="38" height="38"><span class="wordmark">The Xenograph</span></a>
+  </div>
+</header>
+<main class="wrap">
+  <div class="card">
+    <h1>The library is being set up</h1>
+    <p>The Xenograph is moving into a library of repositories: a toolkit, a catalog of every record, the records
+      themselves and reading rooms of built pages. Nothing here is ready to read yet.</p>
+    <p>The archive is open as before at its usual address. Every record keeps its permanent address there.</p>
+    <a class="go" href="https://xenograph.org/">Go to xenograph.org</a>
+  </div>
+</main>
+<footer class="wrap">The Xenograph library: front desk (being set up).</footer>
+</body>
+</html>
