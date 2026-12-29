@@ -115,7 +115,7 @@ jobs:
         run: |
           rooms=$(python -c "import yaml;print(','.join(s['name'] for s in yaml.safe_load(open('catalog/shelves.yaml'))['shelves'] if s.get('kind')=='room'))")
           case ",$rooms," in
-            *",$PART,"*) only="--rooms $PART" ;;     # a reading room: build that room only
+            *",$PART,"*) only="--rooms $PART --rooms-only" ;;     # a reading room: build that room only
             *) only="" ;;                            # the front desk or a generated repository: every room first
           esac
           library assemble --catalog catalog $(cat stacks-args.txt) --out sites --base-url "$BASE_URL" $SEARCH $only
