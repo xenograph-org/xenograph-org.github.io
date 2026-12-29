@@ -1,0 +1,27 @@
+# What this repository publishes and what it is built from. Read by .github/workflows/pages.yml.
+#
+# The same workflow and this file (with another `part`) serve the generated repositories `api`, `data` and
+# `records`, and later the reading rooms: every one of them is built from the catalog by the pinned toolkit, so
+# no repository holds built pages in its history and none needs a credential to read another.
+
+# front (this repository) | api | data | records | the name of a reading room in the catalog's shelves.yaml
+part: front
+
+# The toolkit release (a tag of xenograph-org/core). Moved on purpose, never automatically.
+core: v0.2.0
+
+# The catalog: which records exist, where each lives and which room shows it. `ref` is a branch, tag or commit;
+# a manual run can override it (the librarian names the ref when a staged build is to be published).
+catalog_repository: xenograph-org/catalog
+catalog_ref: main
+
+# The address the pages are built for. Change it when a custom domain is set for the organization site (in the
+# repository settings; this repository has no CNAME file).
+base_url: https://xenograph-org.github.io
+
+# Build the search index (Pagefind) of the rooms and the front desk.
+search: true
+
+# false: build and check only; the page now online stays. Set to true once the reading rooms are published, because
+# until then every link to a record page would lead nowhere.
+deploy: false

@@ -1,13 +1,21 @@
 name: pages
 
-# Publishes the front desk (index.html and logo.svg) with GitHub Pages. For now the front desk is a single page
-# saying that the library is being set up; it is not indexed by search engines (noindex).
-# This repository sets no custom domain: there is no CNAME file and none is written here.
+# Builds what this repository publishes (build.yaml: `part`) from the catalog with the pinned toolkit, checks it and
+# deploys it to GitHub Pages. The front desk, the generated repositories (api, data, records) and the reading rooms
+# all use this file; only build.yaml differs. Every input is a public repository, so the standard token is the only
+# one used (for the Pages deployment).
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * *"        # daily: picks up catalog and records changes made elsewhere
   workflow_dispatch:
+    inputs:
+      catalog_ref:
+        description: "Catalog branch, tag or commit to build (default: build.yaml's catalog_ref)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -21,21 +29,89 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      part: ${{ steps.inputs.outputs.part }}
+      deploy: ${{ steps.inputs.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
-      - name: Collect the published files
+        with:
+          path: self
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read build.yaml
+        id: inputs
+        env:
+          CATALOG_REF_INPUT: ${{ github.event.inputs.catalog_ref }}
         run: |
-          mkdir _site
-          cp index.html logo.svg _site/
-          touch _site/.nojekyll
-          test ! -e _site/CNAME
-      - uses: actions/configure-pages@v5
+          pip install pyyaml
+          python - <<'EOF' >> "$GITHUB_OUTPUT"
+          import os, re, yaml
+          b = yaml.safe_load(open("self/build.yaml"))
+          ref = os.environ.get("CATALOG_REF_INPUT") or b["catalog_ref"]
+          for k, v in (("part", b["part"]), ("core", b["core"]), ("catalog_repository", b["catalog_repository"]),
+                       ("catalog_ref", ref), ("base_url", b["base_url"]), ("search", "--search" if b.get("search") else ""),
+                       ("deploy", "yes" if b.get("deploy", True) else "no")):
+              assert re.fullmatch(r"[A-Za-z0-9._/:+-]*", str(v)), k
+              print(f"{k}={v}")
+          EOF
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.inputs.outputs.catalog_repository }}
+          ref: ${{ steps.inputs.outputs.catalog_ref }}
+          path: catalog
+      - name: Install the toolkit (pinned release)
+        run: pip install "xenograph-library[site] @ git+https://github.com/xenograph-org/core@${{ steps.inputs.outputs.core }}"
+      - name: Check the catalog
+        run: library catalog check catalog
+      - name: Get every stacks shelf at the commit the catalog was built from
+        run: |
+          python - <<'EOF' > stacks-args.txt
+          import json, re, subprocess, yaml
+          shelves = yaml.safe_load(open("catalog/shelves.yaml"))["shelves"]
+          built = json.load(open("catalog/catalog.json"))["shelves"]
+          for s in shelves:
+              if s.get("kind") != "stacks" or s.get("status") == "retired":
+                  continue
+              url, commit = s["repository"].rstrip("/"), built[s["name"]]["commit"]
+              assert re.fullmatch(r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", url) and re.fullmatch(r"[0-9a-f]{40}", commit)
+              d = f"stacks/{s['name']}"
+              subprocess.run(["git", "init", "-q", d], check=True)
+              subprocess.run(["git", "-C", d, "fetch", "-q", "--depth", "1", url + ".git", commit], check=True)
+              subprocess.run(["git", "-C", d, "checkout", "-q", "FETCH_HEAD"], check=True)
+              print(f"--stacks {s['name']}={d}")
+          EOF
+          cat stacks-args.txt
+      - name: Build
+        env:
+          PART: ${{ steps.inputs.outputs.part }}
+          BASE_URL: ${{ steps.inputs.outputs.base_url }}
+          SEARCH: ${{ steps.inputs.outputs.search }}
+        run: |
+          rooms=$(python -c "import yaml;print(','.join(s['name'] for s in yaml.safe_load(open('catalog/shelves.yaml'))['shelves'] if s.get('kind')=='room'))")
+          case ",$rooms," in
+            *",$PART,"*) only="--rooms $PART" ;;     # a reading room: build that room only
+            *) only="" ;;                            # the front desk or a generated repository: every room first
+          esac
+          library assemble --catalog catalog $(cat stacks-args.txt) --out sites --base-url "$BASE_URL" $SEARCH $only
+          test -d "sites/$PART"
+      - name: Check
+        env:
+          PART: ${{ steps.inputs.outputs.part }}
+        run: |
+          if [ -f "catalog/where/parts.json" ] && python -c "import json,sys;sys.exit(0 if '$PART' in [p['name'] for p in json.load(open('catalog/where/parts.json'))['parts']] else 1)"; then
+            library check-room --catalog catalog $(cat stacks-args.txt) --room "$PART" --site "sites/$PART"
+          else
+            library check-library --catalog catalog $(cat stacks-args.txt) --sites sites --json check.json > /dev/null
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: sites/${{ steps.inputs.outputs.part }}
 
   deploy:
     needs: build
+    if: needs.build.outputs.deploy == 'yes'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
