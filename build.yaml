@@ -8,20 +8,19 @@
 part: front
 
 # The toolkit release (a tag of xenograph-org/core). Moved on purpose, never automatically.
-core: v0.2.0
+core: v0.2.1
 
 # The catalog: which records exist, where each lives and which room shows it. `ref` is a branch, tag or commit;
 # a manual run can override it (the librarian names the ref when a staged build is to be published).
 catalog_repository: xenograph-org/catalog
 catalog_ref: main
 
-# The address the pages are built for. Change it when a custom domain is set for the organization site (in the
-# repository settings; this repository has no CNAME file).
-base_url: https://xenograph-org.github.io
+# The address the pages are built for (canonical links, sitemaps, the API's links).
+base_url: https://xenograph.org
+
+# Where this organization publishes: scheduled runs look here to see whether anything is new. It answers before and
+# after the custom domain is set (then GitHub forwards it to the domain).
+site_url: https://xenograph-org.github.io
 
 # Build the search index (Pagefind) of the rooms and the front desk.
 search: true
-
-# false: build and check only; the page now online stays. Set to true once the reading rooms are published, because
-# until then every link to a record page would lead nowhere.
-deploy: false

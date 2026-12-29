@@ -4,12 +4,14 @@ name: pages
 # deploys it to GitHub Pages. The front desk, the generated repositories (api, data, records) and the reading rooms
 # all use this file; only build.yaml differs. Every input is a public repository, so the standard token is the only
 # one used (for the Pages deployment).
+#
+# Scheduled runs stop early when the published site was already built from the newest catalog (library-build.json).
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 5 * * *"        # daily: picks up catalog and records changes made elsewhere
+    - cron: "23 * * * *"        # hourly: picks up new releases through the catalog
   workflow_dispatch:
     inputs:
       catalog_ref:
@@ -31,8 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     outputs:
-      part: ${{ steps.inputs.outputs.part }}
       deploy: ${{ steps.inputs.outputs.deploy }}
+      skip: ${{ steps.fresh.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,7 +53,8 @@ jobs:
           b = yaml.safe_load(open("self/build.yaml"))
           ref = os.environ.get("CATALOG_REF_INPUT") or b["catalog_ref"]
           for k, v in (("part", b["part"]), ("core", b["core"]), ("catalog_repository", b["catalog_repository"]),
-                       ("catalog_ref", ref), ("base_url", b["base_url"]), ("search", "--search" if b.get("search") else ""),
+                       ("catalog_ref", ref), ("base_url", b["base_url"]), ("site_url", b.get("site_url") or b["base_url"]),
+                       ("search", "--search" if b.get("search") else ""),
                        ("deploy", "yes" if b.get("deploy", True) else "no")):
               assert re.fullmatch(r"[A-Za-z0-9._/:+-]*", str(v)), k
               print(f"{k}={v}")
@@ -61,11 +64,30 @@ jobs:
           repository: ${{ steps.inputs.outputs.catalog_repository }}
           ref: ${{ steps.inputs.outputs.catalog_ref }}
           path: catalog
+      - name: Is there anything new to publish?
+        id: fresh
+        env:
+          PART: ${{ steps.inputs.outputs.part }}
+          CORE: ${{ steps.inputs.outputs.core }}
+          SITE_URL: ${{ steps.inputs.outputs.site_url }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          printf '{"part": "%s", "toolkit": "%s", "catalog": "%s", "builder": "%s"}\n' \
+            "$PART" "$CORE" "$(git -C catalog rev-parse HEAD)" "$(git -C self rev-parse HEAD)" > library-build.json
+          cat library-build.json
+          case "$PART" in front) at="$SITE_URL/library-build.json" ;; *) at="$SITE_URL/$PART/library-build.json" ;; esac
+          skip=no
+          if [ "$EVENT" = schedule ] && curl -fsSL --max-time 30 "$at?$(date +%s)" -o published.json \
+             && cmp -s published.json library-build.json; then skip=yes; fi
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
       - name: Install the toolkit (pinned release)
+        if: steps.fresh.outputs.skip != 'yes'
         run: pip install "xenograph-library[site] @ git+https://github.com/xenograph-org/core@${{ steps.inputs.outputs.core }}"
       - name: Check the catalog
+        if: steps.fresh.outputs.skip != 'yes'
         run: library catalog check catalog
       - name: Get every stacks shelf at the commit the catalog was built from
+        if: steps.fresh.outputs.skip != 'yes'
         run: |
           python - <<'EOF' > stacks-args.txt
           import json, re, subprocess, yaml
@@ -78,12 +100,14 @@ jobs:
               assert re.fullmatch(r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", url) and re.fullmatch(r"[0-9a-f]{40}", commit)
               d = f"stacks/{s['name']}"
               subprocess.run(["git", "init", "-q", d], check=True)
-              subprocess.run(["git", "-C", d, "fetch", "-q", "--depth", "1", url + ".git", commit], check=True)
+              # full history: write-ups and narratives carry the dates of their first and last commit
+              subprocess.run(["git", "-C", d, "fetch", "-q", url + ".git", commit], check=True)
               subprocess.run(["git", "-C", d, "checkout", "-q", "FETCH_HEAD"], check=True)
               print(f"--stacks {s['name']}={d}")
           EOF
           cat stacks-args.txt
       - name: Build
+        if: steps.fresh.outputs.skip != 'yes'
         env:
           PART: ${{ steps.inputs.outputs.part }}
           BASE_URL: ${{ steps.inputs.outputs.base_url }}
@@ -95,23 +119,32 @@ jobs:
             *) only="" ;;                            # the front desk or a generated repository: every room first
           esac
           library assemble --catalog catalog $(cat stacks-args.txt) --out sites --base-url "$BASE_URL" $SEARCH $only
-          test -d "sites/$PART"
+          test -d "sites/$PART" || { echo "::error::the build made no folder for $PART (is the shelf open in the catalog?)"; exit 1; }
       - name: Check
+        if: steps.fresh.outputs.skip != 'yes'
         env:
           PART: ${{ steps.inputs.outputs.part }}
+          BASE_URL: ${{ steps.inputs.outputs.base_url }}
         run: |
-          if [ -f "catalog/where/parts.json" ] && python -c "import json,sys;sys.exit(0 if '$PART' in [p['name'] for p in json.load(open('catalog/where/parts.json'))['parts']] else 1)"; then
-            library check-room --catalog catalog $(cat stacks-args.txt) --room "$PART" --site "sites/$PART"
+          if python -c "import json,sys;sys.exit(0 if '$PART' in [p['name'] for p in json.load(open('catalog/where/parts.json'))['parts']] else 1)"; then
+            library check-room --catalog catalog $(cat stacks-args.txt) --base-url "$BASE_URL" --room "$PART" --site "sites/$PART"
           else
-            library check-library --catalog catalog $(cat stacks-args.txt) --sites sites --json check.json > /dev/null
+            # the report goes to the log, so a failed run says why
+            library check-library --catalog catalog $(cat stacks-args.txt) --base-url "$BASE_URL" --sites sites
           fi
+      - name: Say what was built
+        if: steps.fresh.outputs.skip != 'yes'
+        run: |
+          cp library-build.json "sites/${{ steps.inputs.outputs.part }}/library-build.json"
+          du -sm "sites/${{ steps.inputs.outputs.part }}"
       - uses: actions/upload-pages-artifact@v3
+        if: steps.fresh.outputs.skip != 'yes'
         with:
           path: sites/${{ steps.inputs.outputs.part }}
 
   deploy:
     needs: build
-    if: needs.build.outputs.deploy == 'yes'
+    if: needs.build.outputs.deploy == 'yes' && needs.build.outputs.skip != 'yes'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
