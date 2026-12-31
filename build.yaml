@@ -8,7 +8,7 @@
 part: front
 
 # The toolkit release (a tag of xenograph-org/core). Moved on purpose, never automatically.
-core: v0.2.11
+core: v0.2.12
 
 # The catalog: which records exist, where each lives and which room shows it. `ref` is a branch, tag or commit;
 # a manual run can override it (the librarian names the ref when a staged build is to be published).
